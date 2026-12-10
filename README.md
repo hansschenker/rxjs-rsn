@@ -2,13 +2,13 @@
 
 > A small vocabulary for describing the entire RxJS Reactive Computation Model.
 
-RSN brings together the notation styles developed in our RxJS teaching and research projects: Cω-inspired type notation, functional notation, the minimal push abstraction, notification protocols, typed topology, operator signatures, pipeline composition, scheduling, state transitions, complete workflows and temporal notation.
+RSN brings together the notation styles developed in our RxJS teaching and research projects: Cω-inspired type notation, functional notation, the minimal push abstraction, notification protocols, typed topology, operator signatures, pipeline composition, scheduling, state transitions, complete workflows, temporal notation and compositional temporal policy notation.
 
 The goal is to see the machine before studying its individual parts. Use the smallest notation that answers the question, and add detail only when needed.
 
-**Status:** v0.2 — consolidated teaching notation with ASCII-first temporal extension (RSN-T), 2026-12-10. Examples target RxJS 7.8.2. RSN is an explanatory notation, not a new programming language or an official RxJS specification.
+**Status:** v0.3 — ASCII-first temporal policy extension (RSN-TP), building on RSN-T, 2026-12-10. Examples target RxJS 7.8.2. RSN is an explanatory notation, not a new programming language or an official RxJS specification.
 
-**Design principle:** ASCII-first for authoring; mathematical typography is optional. RSN complements TypeScript's compiler-facing signatures with human-readable type and policy descriptions. See [RSN-T and ASCII equivalents](#13-rsn-temporal-notation-rsn-t).
+**Design principle:** ASCII-first for authoring; mathematical typography is optional. RSN complements TypeScript's compiler-facing signatures with human-readable type and policy descriptions. See [RSN-T and ASCII equivalents](#13-rsn-temporal-notation-rsn-t) and [RSN-TP](#14-rsn-temporal-policy-notation-rsn-tp).
 
 ## Quick reference
 
@@ -31,6 +31,8 @@ The goal is to see the machine before studying its individual parts. Use the sma
 | Time | `t dt d @ Sch` | When do values occur and how is work scheduled? |
 | Temporal operator | `d x Sch -> (T* -> T*)` | What duration and scheduler parameterize the policy? |
 | Temporal condition | `dt >= d` | Has the specified duration elapsed? |
+| Temporal policy | `[!\|--\|!]*` | Which values are emitted at the interval boundaries? |
+| Combined operator expression | `d [!\|--\|!]* (T* -> T*)` | What are the parameter, principal policy and stream type? |
 | Behavior | `S × E → S′ × A[]` | What happens on an incoming event? |
 | Workflow | `∅ → T* → R* → ∅` | How do production, transformation and consumption connect? |
 
@@ -49,6 +51,7 @@ The goal is to see the machine before studying its individual parts. Use the sma
 11. [Complete workflow notation](#11-complete-workflow-notation)
 12. [Teaching method](#12-teaching-method)
 13. [RSN Temporal Notation (RSN-T)](#13-rsn-temporal-notation-rsn-t)
+14. [RSN Temporal Policy Notation (RSN-TP)](#14-rsn-temporal-policy-notation-rsn-tp)
 
 ## 1. Cω-inspired type notation
 
@@ -183,7 +186,7 @@ C represents parameterization: a function, count, duration, comparator, seed, no
 
 These signatures omit secondary arguments and overloads, e.g. index, scheduler, concurrency and configuration. A curried teaching signature need not match the JavaScript call syntax exactly.
 
-A type describes the shape of a transformation, not its execution policy. filter, take, debounceTime and share can all have the same external stream type.
+A type describes the shape of a transformation, not its execution policy. filter, take, debounceTime and share can all have the same external stream type. RSN-TP (Section 14) adds a compositional policy expression, keeping the underlying type signature intact.
 
 ## 6. Pipeline notation
 
@@ -555,21 +558,25 @@ This is a policy model for RxJS 7.8.2, not a claim that the implementation alloc
 
 ### 13.5 Temporal operator family
 
-| Operator | Essential ASCII signature | Principal temporal policy |
-| --- | --- | --- |
-| debounceTime | `d -> (T* -> T*)` | Latest after silence |
-| throttleTime | `d -> (T* -> T*)` | Emit first, then suppress for d (default leading behavior) |
-| auditTime | `d -> (T* -> T*)` | Latest at the end of an event-triggered interval |
-| sampleTime | `d -> (T* -> T*)` | Sample the latest new value periodically |
-| delay | `d -> (T* -> T*)` | Shift each next value by d |
-| bufferTime | `d -> (T* -> (T[])*)` | Collect values over time intervals |
-| windowTime | `d -> (T* -> (T*)*)` | Group values into temporal streams |
-| interval | `d -> N*` | Produce an increasing counter periodically, first after d |
-| timer (one-shot) | `d -> N!` | Emit 0 once after d and complete, if not cancelled |
-| timeInterval | `T* -> (dt x T)*` | Attach elapsed time since subscription or previous next |
-| timestamp | `T* -> (t x T)*` | Attach the occurrence time |
+Type signatures describe the value flow. The additional RSN-TP column exposes the principal temporal policy. Read the symbols using the [policy alphabet and grammar in Section 14](#14-rsn-temporal-policy-notation-rsn-tp).
+
+| Operator | Essential ASCII signature | RSN-TP policy | Principal temporal policy |
+| --- | --- | --- | --- |
+| debounceTime | `d -> (T* -> T*)` | `(---\|!)*` | Latest after silence |
+| throttleTime | `d -> (T* -> T*)` | `[!\|--]*` | Emit first, then suppress for d (default leading behavior) |
+| auditTime | `d -> (T* -> T*)` | `[--\|!]*` | Latest at the end of an event-triggered interval |
+| sampleTime | `d -> (T* -> T*)` | `(/\|+!)*` | Sample the latest new value at each periodic tick |
+| delay | `d -> (T* -> T*)` | `@+` | Shift each next value by d |
+| bufferTime | `d -> (T* -> (T[])*)` | `(/[])*` | Collect values into arrays over successive time intervals |
+| windowTime | `d -> (T* -> (T*)*)` | `(/<>)*` | Open successive live temporal streams |
+| interval | `d -> N*` | `(/n++)*` | Produce an increasing counter periodically, first after d |
+| timer (one-shot) | `d -> N!` | `--0!` | Emit 0 once after d and complete, if not cancelled |
+| timeInterval | `T* -> (dt x T)*` | `@dt` | Attach elapsed time since subscription or previous next |
+| timestamp | `T* -> (t x T)*` | `@t` | Attach the occurrence time |
 
 N denotes a non-negative integer. The signatures abstract away options and overloads. timer's exactly-one cardinality assumes normal uncancelled execution; cancellation can prevent its emission. The product forms for timeInterval and timestamp describe the conceptual pair; RxJS emits objects with interval/value or timestamp/value properties. Scheduler-dependent time measurements are relative to the selected clock, not necessarily wall-clock timestamps.
+
+These are principal policy sketches, not complete operator specifications. The table uses the default leading configuration of throttleTime, non-overlapping default time windows for bufferTime and windowTime, a one-shot relative timer, and the standard periodic clocks. The same principal policy can describe operators with different renewal or termination rules. See Section 14.5.
 
 ### 13.6 Verification and implementation
 
@@ -599,9 +606,262 @@ Reference: [debounceTime API](https://rxjs.dev/api/operators/debounceTime) and [
 | Cardinality | How many values? | `* + ? !` |
 | Topology | Where do values flow? | `-> x` |
 | Time | When do values flow? | `t dt d @ Sch` |
-| Behavioral policy | What rules govern the computation? | Named policies and `S x E -> S' x A[]` |
+| Behavioral policy | What rules govern the computation? | RSN-TP expressions and `S x E -> S' x A[]` |
 
 **ASCII for authoring. Mathematical notation for presentation. RSN semantics for understanding.**
+
+## 14. RSN Temporal Policy Notation (RSN-TP)
+
+RSN-T tells us **when** a value occurs and how time parameterizes a computation. RSN-TP makes the principal temporal strategy visible inside the expression itself.
+
+A user who reads T* can derive its value type and cardinality from its symbols. A user who reads a policy expression should likewise be able to derive its principal behavior from the policy alphabet.
+
+### 14.1 Elementary policy alphabet
+
+| Symbol | Meaning in policy context |
+| --- | --- |
+| `!` | Emission point |
+| `\|` | Value / selection |
+| `!\|` | Emit the first eligible value at the leading boundary |
+| `\|!` | Emit the latest pending value at the trailing boundary |
+| `--` | Fixed duration d with no downstream next emissions in the waiting phase |
+| `---` | Silence: duration d with no upstream next arrivals |
+| `[P]` | One fixed event-triggered interval policy P |
+| `(P)` | Group a policy P |
+| `*` | Repeat the preceding entire policy zero or more times |
+
+Read from left to right. The order of the emission point and value symbols expresses first versus latest selection:
+
+~~~text
+!|      first / leading
+|!      latest / trailing
+!|--|!  first, wait, latest
+~~~
+
+The first/latest meaning belongs to the two-symbol combinations. A standalone ! or | is not a complete selection policy. In particular, trailing emission requires a pending value; it is not a duplicate of an already emitted leading value.
+
+The symbols -- and --- are deliberately different:
+
+~~~text
+--       output restriction: no next emissions during fixed waiting
+---      input condition:    no new next arrivals for d
+~~~
+
+Upstream values can still arrive during --; they can be ignored or remembered depending on the selection policy. Waiting is not itself a promise to discard input. For debounceTime, --- begins with a pending value and its deadline is reset by any newer value until silence lasts for d.
+
+These are principal next-value policies, not descriptions of error, completion or unsubscription.
+
+### 14.2 Grouping and policy cardinality
+
+**Grouping determines scope. Cardinality follows grouping.**
+
+~~~text
+[P]       one interval policy
+[P]*      repeat the entire interval policy zero or more times
+
+(---|!)   one silence-selection cycle
+(---|!)*  repeated silence-selection cycles
+~~~
+
+The repetition marker must appear outside the closing bracket or parenthesis. The earlier [P*] spelling is not the notation for repeating an entire interval.
+
+| Expression | Meaning |
+| --- | --- |
+| `T*` | Zero or more values of type T |
+| `(T x R)*` | Zero or more pairs |
+| `(T*)*` | Zero or more streams |
+| `(P)*` | Zero or more policy cycles |
+| `[P]*` | Zero or more interval policy cycles |
+
+Policy repetition expresses the possibility of repeated cycles while a connection remains active. It does not independently start a clock, guarantee a particular number of emissions, or imply infinite execution.
+
+Square brackets identify the event-triggered fixed-interval family, with the first interval opened by a qualifying source value. The exact conditions for opening subsequent intervals are a separate renewal rule. Parentheses group any policy without introducing a time interval.
+
+### 14.3 Parameter + Policy + Type
+
+Preserve the essential type signature and enrich its presentation with a policy:
+
+~~~text
+Type:     d -> (T* -> T*)
+Policy:   [!|--|!]*
+
+Combined: d [!|--|!]* (T* -> T*)
+          Parameter + Policy + Type
+~~~
+
+The combined form is a teaching abbreviation, not a TypeScript type or an alternative function arrow. When formal type information is required, keep the arrow in the separate signature.
+
+~~~text
+debounceTime       d (---|!)*    (T* -> T*)
+throttleTime       d [!|--]*     (T* -> T*)
+auditTime          d [--|!]*     (T* -> T*)
+throttleTime       d [!|--|!]*   (T* -> T*)   leading + trailing
+~~~
+
+When the scheduler matters, expose Sch in the parameterization:
+
+~~~text
+(d x Sch) [!|--|!]* (T* -> T*)
+~~~
+
+A concrete duration can replace d, for example `300ms [!|--|!]* (T* -> T*)`. Separate type and policy fields are appropriate for Reactive Knowledge Units (RKUs). The combined form is appropriate for teaching and human-readable descriptions.
+
+### 14.4 Configuration becomes behavioral composition
+
+The TypeScript declaration describes the callable API:
+
+~~~typescript
+throttleTime<T>(
+  duration: number,
+  scheduler: SchedulerLike = asyncScheduler,
+  config?: ThrottleConfig
+): MonoTypeOperatorFunction<T>
+~~~
+
+To discover a specific emission strategy, a learner must consult ThrottleConfig and the operator's semantics. RSN makes the chosen strategy visible in the expression:
+
+| Leading | Trailing | RSN-TP | Principal next-value behavior |
+| --- | --- | --- | --- |
+| true | false | `[!\|--]*` | Emit first, wait without emitting, repeat |
+| false | true | `[--\|!]*` | Wait, emit latest pending value, repeat |
+| true | true | `[!\|--\|!]*` | Emit first, wait, emit latest pending value, repeat |
+| false | false | `[--]*` | No next emissions |
+
+~~~text
+[ !| -- |! ] *
+  |  |  |    |
+  |  |  |    +-- repeat the whole interval
+  |  |  +------- latest pending value
+  |  +---------- fixed waiting phase
+  +------------- first eligible value
+~~~
+
+Spaces in the expanded diagram are for teaching; the canonical compact spelling is `[!|--|!]*`.
+
+For the human description, no separate ThrottleConfig object is needed. For execution in RxJS 7.8.2, the API still uses its actual arguments:
+
+~~~typescript
+source$.pipe(
+  throttleTime(300, asyncScheduler, {
+    leading: true,
+    trailing: true
+  })
+);
+~~~
+
+No change to the RxJS API is implied. The aim is to replace behavioral configuration with behavioral composition in the description, not remove the actual API contract.
+
+### 14.5 Distinguish principal emission policy from complete semantics
+
+A policy expression must not be mistaken for a unique executable operator identifier. For example:
+
+~~~text
+auditTime                         d [--|!]* (T* -> T*)
+throttleTime (trailing-only)       d [--|!]* (T* -> T*)
+~~~
+
+Both emit a latest pending value at a trailing boundary. However, auditTime waits for a new source value to open its next interval; throttleTime with trailing enabled starts a new interval after a trailing emission while the source remains active.
+
+Counterexample with d = 300 ms, idealized scheduler, and a source that remains open:
+
+~~~text
+Input:                         A @ 0, B @ 100, C @ 400
+
+auditTime:                     B @ 300, C @ 700
+throttleTime trailing-only:    B @ 300, C @ 600
+~~~
+
+The trailing-only throttle interval from 300 to 600 already exists when C arrives. The audit interval for C only starts at 400.
+
+Other distinctions include:
+
+- debounceTime flushes a pending value on normal source completion even before its silence deadline.
+- Leading plus trailing does not repeat an isolated leading value at the trailing boundary if no new value is pending.
+- Cancellation closes scheduled work without emitting a terminal completion notification.
+- Real and virtual scheduler time and the order of equal-time events can affect the trace.
+- These temporal operators do not themselves share their execution between downstream subscriptions.
+
+Use ROB-SN for exact transition and action rules:
+
+~~~text
+S x (E @ t) -> S' x A[]
+~~~
+
+A complete specification includes interval triggers and renewal, pending-value selection, scheduler ordering, completion/error handling, cancellation and sharing. A principal policy expression is a compact view, not a substitute for those rules or verification.
+
+### 14.6 Extended temporal policy vocabulary
+
+The following additional ASCII symbols retain compact policy sketches for the other temporal operators in Section 13.5. They are secondary conventions; the core selection alphabet above is the primary teaching vocabulary.
+
+| Symbol | Meaning in policy context |
+| --- | --- |
+| `/` | Tick of an independent periodic clock, first after d in these examples |
+| `\|+!` | Emit the latest fresh value, if any since the previous selection |
+| `@+` | Shift each next occurrence by d |
+| `[]` | Accumulate and emit a collection (array) at a collection boundary |
+| `<>` | Create a live stream window |
+| `n++` | Emit a counter starting at zero, then increment |
+| `0!` | Emit zero once |
+| `@dt` | Attach measured elapsed time to each value |
+| `@t` | Attach clock time to each value |
+
+The + in |+! marks freshness, not policy repetition. The ++ in n++ is the counter shorthand. Empty [] is the collection token here; nonempty [P] groups an interval. The token [] also denotes arrays in the type grammar.
+
+~~~text
+sampleTime     d (/|+!)*   (T* -> T*)
+delay          d @+        (T* -> T*)
+bufferTime     d (/[])*    (T* -> (T[])*)
+windowTime     d (/<>)*    (T* -> (T*)*)
+interval       d (/n++)*   N*
+timer          d --0!      N!
+timeInterval   T* @dt      (dt x T)*
+timestamp      T* @t       (t x T)*
+~~~
+
+For windowTime with its default successive windows, the initial window opens immediately on subscription; subsequent ticks close the previous window and open the next. The /<> shorthand describes repeated window boundaries, not the initial opening. bufferTime similarly starts its first collection immediately. Overlapping windows/buffers, additional parameters and terminal behavior require more detailed descriptions.
+
+### 14.7 Mathematical inspiration and readability
+
+RSN borrows the economy and compositionality of mathematical notation, rather than requiring a different metaphor for each abstraction:
+
+- Generic types (TypeScript-inspired): T.
+- Functions (Haskell-inspired arrow): T -> R.
+- Cardinality (Cω and regular-expression-inspired): T*, T+, T?.
+- Products and alternatives: T x R, T | R.
+- Time and scheduling: t, dt, d, @, Sch.
+- State-machine behavior: S x (E @ t) -> S' x A[].
+
+Classical regular expressions describe regular languages and have equivalent finite-automaton representations. RSN borrows grouping, alternation and cardinality conventions, but is not a regular expression engine or a fully formalized language. RxJS operators may use arbitrary state, arbitrary user functions and dynamically connected streams; they need not be finite automata.
+
+~~~text
+Types + Functions                  T -> R
+Types + Functions + Streams        T* -> R*
+Temporal behavior                  a @ t
+Parameter + Policy + Type          d [!|--|!]* (T* -> T*)
+State + timed event -> actions     S x (E @ t) -> S' x A[]
+~~~
+
+Meaning through composition is the educational goal. Learn the elementary symbols, combine them, and derive the principal behavior instead of memorizing a different named abstraction or configuration for each use case.
+
+Design principles:
+
+1. ASCII-first for authoring; mathematical typography is optional.
+2. Make the principal behavior visible rather than hiding it behind configuration.
+3. Reuse the smallest consistent symbol vocabulary; introduce new symbols only when needed.
+4. Grouping determines scope; cardinality follows grouping.
+5. Prefer compositional meaning over memorized terminology, without losing the essential distinction between type and behavior.
+6. Keep the notation as succinct as possible, but as readable as necessary.
+7. Use named policies, words, traces and ROB-SN whenever a compact expression is insufficient.
+
+The readability test: can a learner decompose the expression into familiar symbols, derive the principal behavior, and construct it again from the desired behavior? If not, prefer a clearer expression.
+
+Type grammar and policy grammar are complementary contexts. For example, ! means exactly one in the type expression T!, and emission point in a policy; | means union in a type, value selection in a policy, and completion in a conventional RxJS marble diagram. Do not read RSN-TP expressions as literal marble diagrams.
+
+**RSN = Type Algebra + Policy Algebra** is our teaching principle, not a claim that all algebraic laws or formal semantics have already been established.
+
+**Think in RSN. Specify the behavior. Implement in RxJS.**
+
+References: [throttleTime API](https://rxjs.dev/api/operators/throttleTime), [ThrottleConfig](https://rxjs.dev/api/index/interface/ThrottleConfig), [RxJS 7.8.2 throttle implementation](https://github.com/ReactiveX/rxjs/blob/7.8.2/src/internal/operators/throttle.ts), and [RxJS 7.8.2 audit implementation](https://github.com/ReactiveX/rxjs/blob/7.8.2/src/internal/operators/audit.ts).
 
 ## Related projects
 
@@ -628,8 +888,9 @@ ChatGPT (OpenAI, GPT-6.2) — co-author and main contributor to the consolidatio
 ```text
 T    *    x    ->    ()
 t    dt   d    @     Sch
+!|   |!   --   ---   [P]*
 ```
 
-Values, streams, composition, computation and time.
+Values, streams, composition, computation, time and policy.
 
 **The domain can change. The RxJS machine stays the same.**
