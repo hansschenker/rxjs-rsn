@@ -2,11 +2,13 @@
 
 > A small vocabulary for describing the entire RxJS Reactive Computation Model.
 
-RSN brings together the notation styles developed in our RxJS teaching and research projects: Cω-inspired type notation, functional notation, the minimal push abstraction, notification protocols, typed topology, operator signatures, pipeline composition, scheduling, state transitions and complete workflows.
+RSN brings together the notation styles developed in our RxJS teaching and research projects: Cω-inspired type notation, functional notation, the minimal push abstraction, notification protocols, typed topology, operator signatures, pipeline composition, scheduling, state transitions, complete workflows and temporal notation.
 
 The goal is to see the machine before studying its individual parts. Use the smallest notation that answers the question, and add detail only when needed.
 
-**Status:** v0.1 — consolidated teaching notation, 2026-12-10. Examples target RxJS 7.8.2. RSN is an explanatory notation, not a new programming language or an official RxJS specification.
+**Status:** v0.2 — consolidated teaching notation with ASCII-first temporal extension (RSN-T), 2026-12-10. Examples target RxJS 7.8.2. RSN is an explanatory notation, not a new programming language or an official RxJS specification.
+
+**Design principle:** ASCII-first for authoring; mathematical typography is optional. RSN complements TypeScript's compiler-facing signatures with human-readable type and policy descriptions. See [RSN-T and ASCII equivalents](#13-rsn-temporal-notation-rsn-t).
 
 ## Quick reference
 
@@ -25,7 +27,10 @@ The goal is to see the machine before studying its individual parts. Use the sma
 | Pipeline | `T* → U* → V* → R*` | How are transformations connected? |
 | Higher-order pipeline | `T* → (R*)* → R*` | How are inner streams flattened? |
 | Topology | `0→1, 1→1, N→1, 1→N, 1→0` | How many stream ports? |
-| Scheduler | `Duration → Action → Close` | When is work executed? |
+| Scheduler | `d -> Action -> Close` | When is work executed? |
+| Time | `t dt d @ Sch` | When do values occur and how is work scheduled? |
+| Temporal operator | `d x Sch -> (T* -> T*)` | What duration and scheduler parameterize the policy? |
+| Temporal condition | `dt >= d` | Has the specified duration elapsed? |
 | Behavior | `S × E → S′ × A[]` | What happens on an incoming event? |
 | Workflow | `∅ → T* → R* → ∅` | How do production, transformation and consumption connect? |
 
@@ -43,6 +48,7 @@ The goal is to see the machine before studying its individual parts. Use the sma
 10. [Reactive Operator Behavior](#10-reactive-operator-behavior)
 11. [Complete workflow notation](#11-complete-workflow-notation)
 12. [Teaching method](#12-teaching-method)
+13. [RSN Temporal Notation (RSN-T)](#13-rsn-temporal-notation-rsn-t)
 
 ## 1. Cω-inspired type notation
 
@@ -167,7 +173,7 @@ C represents parameterization: a function, count, duration, comparator, seed, no
 | filter | `(T → Bool) → (T* → T*)` |
 | take | `Count → (T* → T*)` |
 | scan | `(S × T → S) → S → (T* → S*)` |
-| debounceTime | `Duration → (T* → T*)` |
+| debounceTime | `d -> (T* -> T*)` |
 | mergeAll | `(T*)* → T*` |
 | switchMap | `(T → R*) → (T* → R*)` |
 | combineLatest (creation/combinator) | `A* × B* → (A × B)*` |
@@ -286,7 +292,7 @@ Action   = () → ()
 Close    = () → ()
 
 Schedule = Action → Close
-Schedule = Duration → Action → Close
+Schedule = d -> Action -> Close
 ```
 
 Fully expanded immediate/default scheduling abstraction:
@@ -297,7 +303,7 @@ Fully expanded immediate/default scheduling abstraction:
 
 A scheduler determines when and in what execution context work is scheduled. Close models cancellation of pending scheduled work. This is a teaching abstraction; actual RxJS SchedulerLike and scheduled actions also support scheduler time, state and rescheduling. Cancellation cannot undo an action that already ran.
 
-Time originates from sources or clocks/schedulers. Operators use them to impose temporal policies.
+Time originates from sources or clocks/schedulers. Operators use them to impose temporal policies. In ASCII RSN-T, `d` is the specified duration and `Sch` is the scheduler; see [Section 13](#13-rsn-temporal-notation-rsn-t).
 
 ## 10. Reactive Operator Behavior
 
@@ -413,6 +419,190 @@ Use **Intuition → Specification → Verification**.
 
 A useful exercise is to compare filter, take, debounceTime and share. Their identical outer type, T* → T*, reveals why an operator signature is necessary but insufficient to specify reactive behavior.
 
+## 13. RSN Temporal Notation (RSN-T)
+
+### ASCII-first design principle
+
+RSN is a human-readable companion to the compiler-facing TypeScript signatures on RxJS.dev. The authoring notation should work in plain text, Markdown, TypeScript comments, JSON-based Reactive Knowledge Units and LLM prompts. Mathematical typography is an optional presentation style, not a prerequisite.
+
+The existing mathematical examples remain valid. Use these equivalent ASCII spellings for authoring:
+
+| Mathematical | ASCII | Meaning |
+| --- | --- | --- |
+| `→` | `->` | Function or transformation; successive stage in a pipeline view |
+| `×` | `x` | Product / together with |
+| `∅` | `none` | No stream port (not EMPTY) |
+| `′` | `'` | Updated version |
+| `≈` | `~=` | Conceptual approximation |
+| `∘` | `compose` | Function composition (outermost function first) |
+| `…` | `...` | Continuation |
+| `≥` | `>=` | At least |
+
+The ASCII `x` is a product operator when used between expressions (with spaces), not multiplication. In a function type, arrows associate to the right; in a pipeline view they denote successive stages. Named pipeline arrows can be written `--map(f)-->`. Existing cardinality, grouping, unit, union, intersection and array symbols are already ASCII.
+
+### 13.1 Time alphabet
+
+| ASCII | Optional mathematical style | Meaning | Example |
+| --- | --- | --- | --- |
+| `t` | t | Point in time on a chosen clock | 1000 ms |
+| `dt` | Δt | Measured elapsed duration | 450 ms |
+| `d` | τ (tau) | Specified duration parameter | 300 ms |
+| `@` | @ | Occurrence at a point in time | `a @ t` |
+| `Sch` | Σ (sigma) | Scheduler | asyncScheduler |
+
+**dt is measured. d is specified.** They describe durations in compatible units, usually milliseconds with the default RxJS time scheduler. The letters t, dt and d denote temporal quantities; in a signature d abbreviates the type of the supplied duration. Sch denotes the scheduler parameter/type.
+
+```text
+a @ t                       occurrence
+dt = t2 - t1                elapsed time
+t + d                       future deadline
+dt >= d                     temporal condition
+
+d -> T*                     temporal production (general shape)
+d -> (T* -> T*)             temporal transformation
+d x Sch -> (T* -> T*)       scheduler-aware transformation
+```
+
+An Observable is a description of a reactive computation, not a stored trace. One possible next-value trace of a connection is:
+
+```text
+T* ~= [a0 @ t0, a1 @ t1, a2 @ t2, ...]
+       where t0 <= t1 <= t2 <= ...
+```
+
+This shorthand describes a trace, not a type equality. Timestamps annotate observed occurrences; they need not be part of the payload. Simultaneous timestamps retain their notification order. The complete trace also needs lifecycle events. Time comes from sources and clocks/schedulers; operators select temporal policies.
+
+### 13.2 debounceTime — from type to temporal policy
+
+**Level 1 — Type signature**
+
+```text
+d -> (T* -> T*)
+```
+
+A duration parameterizes a stream transformation. The value type is unchanged, but not necessarily the number of emitted values.
+
+**Level 2 — Named temporal transformation**
+
+```text
+T* --debounceTime(d)--> T*
+```
+
+**Level 3 — Temporal intention**
+
+```text
+T* --latest after silence >= d--> T*
+```
+
+Read: emit the latest pending value once the source has been silent for the specified duration. On normal source completion, flush a pending value immediately instead of waiting.
+
+**Level 4 — Occurrence and scheduler**
+
+```text
+a @ t -> a @ (t + d)
+         if no newer value arrives before the scheduled emission
+
+d x Sch -> (T* -> T*)
+```
+
+The first expression is an idealized normal-operation rule for a source that stays open and a scheduler that executes on time, not an unconditional type or timing guarantee. A newer value supersedes the pending one and sets a new deadline. At equal timestamps, event/scheduler ordering determines which action runs first. Real scheduler execution can occur later than its deadline.
+
+### 13.3 Example — values moving over time
+
+```text
+d = 300 ms
+
+Input:   A @ 0, B @ 100, C @ 200, D @ 700
+Output:  C @ 500, D @ 1000
+```
+
+```text
+time (ms)   0   100 200 300 400 500 600 700 800 900 1000
+source      A   B   C                   D
+output                          C                   D
+```
+
+A and B are superseded. C and D survive their silence periods. The source stays open throughout the example; the clock is idealized.
+
+Contrast with delay:
+
+```text
+delay(d)          a @ t -> a @ (t + d)     every next value
+debounceTime(d)   a @ t -> a @ (t + d)     latest pending value
+```
+
+Both have the signature `d -> (T* -> T*)`, but their temporal policies differ. These expressions concern next notifications under normal operation, not terminal notification timing.
+
+### 13.4 Temporal behavior and lifecycle (ROB-SN)
+
+```text
+S x E -> S' x A[]
+```
+
+Conceptually the state remembers the latest pending value and its deadline, if any. The scheduler supplies the timing events; the operator selects the response.
+
+| Incoming event | Action policy |
+| --- | --- |
+| `next(a) @ t` | Remember a and set deadline to t + d |
+| New value before pending emission | Supersede the pending value and move the deadline |
+| Scheduled check with `dt >= d` and a pending value | Emit that value and clear pending state |
+| Scheduled check with `dt < d` | Wait until the updated deadline |
+| complete | Emit pending value, if any, then complete and release scheduled work |
+| error | Discard pending value, propagate error and release scheduled work |
+| unsubscribe | Cancel scheduled work and discard pending value without downstream completion |
+
+This is a policy model for RxJS 7.8.2, not a claim that the implementation allocates a fresh timer for each incoming value. It can reuse a scheduled action and reschedule when the latest deadline has moved. State and scheduled work belong to the connection; debounceTime introduces no implicit sharing.
+
+### 13.5 Temporal operator family
+
+| Operator | Essential ASCII signature | Principal temporal policy |
+| --- | --- | --- |
+| debounceTime | `d -> (T* -> T*)` | Latest after silence |
+| throttleTime | `d -> (T* -> T*)` | Emit first, then suppress for d (default leading behavior) |
+| auditTime | `d -> (T* -> T*)` | Latest at the end of an event-triggered interval |
+| sampleTime | `d -> (T* -> T*)` | Sample the latest new value periodically |
+| delay | `d -> (T* -> T*)` | Shift each next value by d |
+| bufferTime | `d -> (T* -> (T[])*)` | Collect values over time intervals |
+| windowTime | `d -> (T* -> (T*)*)` | Group values into temporal streams |
+| interval | `d -> N*` | Produce an increasing counter periodically, first after d |
+| timer (one-shot) | `d -> N!` | Emit 0 once after d and complete, if not cancelled |
+| timeInterval | `T* -> (dt x T)*` | Attach elapsed time since subscription or previous next |
+| timestamp | `T* -> (t x T)*` | Attach the occurrence time |
+
+N denotes a non-negative integer. The signatures abstract away options and overloads. timer's exactly-one cardinality assumes normal uncancelled execution; cancellation can prevent its emission. The product forms for timeInterval and timestamp describe the conceptual pair; RxJS emits objects with interval/value or timestamp/value properties. Scheduler-dependent time measurements are relative to the selected clock, not necessarily wall-clock timestamps.
+
+### 13.6 Verification and implementation
+
+With RxJS TestScheduler, verify a burst of values, an isolated value, a newer value before the deadline, completion before the deadline, error before the deadline, unsubscription and explicitly ordered same-frame events. Test separate subscriptions independently unless an explicit sharing policy is applied.
+
+```typescript
+import { asyncScheduler, debounceTime } from 'rxjs';
+
+// Given source$: Observable<T>.
+const quiet$ = source$.pipe(
+  debounceTime(300, asyncScheduler)
+);
+
+// Connecting activates the pipeline for a cold source.
+// The subscription owns cancellation of scheduled work.
+const connection = quiet$.subscribe(render);
+// On teardown: connection.unsubscribe();
+```
+
+Reference: [debounceTime API](https://rxjs.dev/api/operators/debounceTime) and [RxJS 7.8.2 implementation](https://github.com/ReactiveX/rxjs/blob/7.8.2/src/internal/operators/debounceTime.ts).
+
+### 13.7 Unified dimensions of RSN
+
+| Dimension | Question | ASCII notation |
+| --- | --- | --- |
+| Type | What flows? | `T` |
+| Cardinality | How many values? | `* + ? !` |
+| Topology | Where do values flow? | `-> x` |
+| Time | When do values flow? | `t dt d @ Sch` |
+| Behavioral policy | What rules govern the computation? | Named policies and `S x E -> S' x A[]` |
+
+**ASCII for authoring. Mathematical notation for presentation. RSN semantics for understanding.**
+
 ## Related projects
 
 - [rxjs-from-first-principles](https://github.com/hansschenker/rxjs-from-first-principles) — the Reactive Computation Model and its foundations.
@@ -436,9 +626,10 @@ ChatGPT (OpenAI, GPT-6.2) — co-author and main contributor to the consolidatio
 ---
 
 ```text
-T    *    ×    →    ()
+T    *    x    ->    ()
+t    dt   d    @     Sch
 ```
 
-Values, streams, composition and computation.
+Values, streams, composition, computation and time.
 
 **The domain can change. The RxJS machine stays the same.**
