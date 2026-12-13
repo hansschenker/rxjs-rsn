@@ -2,13 +2,13 @@
 
 > A small vocabulary for describing the entire RxJS Reactive Computation Model.
 
-RSN brings together the notation styles developed in our RxJS teaching and research projects: Cω-inspired type notation, functional notation, the minimal push abstraction, notification protocols, typed topology, operator signatures, pipeline composition, scheduling, state transitions, complete workflows, temporal notation and compositional temporal policy notation.
+RSN brings together the notation styles developed in our RxJS teaching and research projects: Cω-inspired type notation, functional notation, the minimal push abstraction, notification protocols, typed topology, operator signatures, pipeline composition, scheduling, state transitions, complete workflows, temporal notation and compositional temporal policy notation and sensitivity notation.
 
 The goal is to see the machine before studying its individual parts. Use the smallest notation that answers the question, and add detail only when needed.
 
-**Status:** v0.3 — ASCII-first temporal policy extension (RSN-TP), building on RSN-T, 2026-12-10. Examples target RxJS 7.8.2. RSN is an explanatory notation, not a new programming language or an official RxJS specification.
+**Status:** v0.4 — Sensitivity Algebra (RSN-S), 2026-12-13, building on the v0.3 ASCII-first temporal policy extension (RSN-TP) and RSN-T. Examples target RxJS 7.8.2. RSN is an explanatory notation, not a new programming language or an official RxJS specification.
 
-**Design principle:** ASCII-first for authoring; mathematical typography is optional. RSN complements TypeScript's compiler-facing signatures with human-readable type and policy descriptions. See [RSN-T and ASCII equivalents](#13-rsn-temporal-notation-rsn-t) and [RSN-TP](#14-rsn-temporal-policy-notation-rsn-tp).
+**Design principle:** ASCII-first for authoring; mathematical typography is optional. RSN complements TypeScript's compiler-facing signatures with human-readable type and policy descriptions. See [RSN-T and ASCII equivalents](#13-rsn-temporal-notation-rsn-t) and [RSN-TP](#14-rsn-temporal-policy-notation-rsn-tp) and [RSN-S](#15-rsn-sensitivity-algebra-rsn-s).
 
 ## Quick reference
 
@@ -33,6 +33,7 @@ The goal is to see the machine before studying its individual parts. Use the sma
 | Temporal condition | `dt >= d` | Has the specified duration elapsed? |
 | Temporal policy | `[!\|--\|!]*` | Which values are emitted at the interval boundaries? |
 | Combined operator expression | `d [!\|--\|!]* (T* -> T*)` | What are the parameter, principal policy and stream type? |
+| Sensitivity | `a`, `T`, `a + T`, `-`, `?` | Which dimension governs the policy? |
 | Behavior | `S × E → S′ × A[]` | What happens on an incoming event? |
 | Workflow | `∅ → T* → R* → ∅` | How do production, transformation and consumption connect? |
 
@@ -52,6 +53,7 @@ The goal is to see the machine before studying its individual parts. Use the sma
 12. [Teaching method](#12-teaching-method)
 13. [RSN Temporal Notation (RSN-T)](#13-rsn-temporal-notation-rsn-t)
 14. [RSN Temporal Policy Notation (RSN-TP)](#14-rsn-temporal-policy-notation-rsn-tp)
+15. [RSN Sensitivity Algebra (RSN-S)](#15-rsn-sensitivity-algebra-rsn-s)
 
 ## 1. Cω-inspired type notation
 
@@ -606,6 +608,7 @@ Reference: [debounceTime API](https://rxjs.dev/api/operators/debounceTime) and [
 | Cardinality | How many values? | `* + ? !` |
 | Topology | Where do values flow? | `-> x` |
 | Time | When do values flow? | `t dt d @ Sch` |
+| Sensitivity | What dimension governs behavior? | `a`, `T`, `a + T`, `-`, `?` |
 | Behavioral policy | What rules govern the computation? | RSN-TP expressions and `S x E -> S' x A[]` |
 
 **ASCII for authoring. Mathematical notation for presentation. RSN semantics for understanding.**
@@ -863,6 +866,93 @@ Type grammar and policy grammar are complementary contexts. For example, ! means
 
 References: [throttleTime API](https://rxjs.dev/api/operators/throttleTime), [ThrottleConfig](https://rxjs.dev/api/index/interface/ThrottleConfig), [RxJS 7.8.2 throttle implementation](https://github.com/ReactiveX/rxjs/blob/7.8.2/src/internal/operators/throttle.ts), and [RxJS 7.8.2 audit implementation](https://github.com/ReactiveX/rxjs/blob/7.8.2/src/internal/operators/audit.ts).
 
+## 15. RSN Sensitivity Algebra (RSN-S)
+
+**Which dimension of a reactive sequence governs the represented behavior?**
+
+Start with the fundamental time-value model. An Observable describes a lazy computation; an execution can produce a finite or potentially infinite ordered sequence of next occurrences:
+
+~~~text
+[(T0, a0), (T1, a1), ...]
+
+T  = occurrence time
+a  = value (payload)
+~~~
+
+Time and value are the two dimensions of each next occurrence. The timestamps describe the trace under observation, not necessarily fields of the emitted objects. Completion, error and cancellation belong to the additional protocol/lifecycle model.
+
+### 15.1 Elementary sensitivity alphabet
+
+| Symbol | Meaning |
+| --- | --- |
+| `a` | Value-sensitive — behavior depends on ordinary data payload or a supplied value/state projection. |
+| `T` | Time-sensitive — behavior depends on a clock, scheduler, Control Source or relative progress of active executions. |
+| `a + T` | Combined sensitivity — both dimensions govern the represented policy. |
+| `-` (display: `—`) | Neither explicitly; e.g. ordinal position, count, fixed lifecycle or structural policy. |
+| `?` | Parameterization-dependent sensitivity, appended to its dimension. |
+
+The three principal forms are `a`, `T` and `a + T`. The ASCII `-` is the authoring equivalent of the em dash in the Reactive Semantic Matrix. Examples of optional dimensions are `a?`, `T?` and `a + T?`. A missing classification is not the same as `-`.
+
+~~~text
+a          value
+T          time
+a + T      value and time
+
+-          neither explicitly
+a?         optional value sensitivity
+T?         optional time sensitivity
+a + T?     value sensitivity, optionally temporal
+~~~
+
+Here `T` names the time dimension, whereas `T` in the Type Algebra is a generic payload type; RSN-T uses lowercase `t` for a specific clock reading. The `+` between dimensions means combined dependence, not arithmetic, occurrence count or policy repetition. The postfix `?` qualifies sensitivity, not value cardinality. These are context-specific notation conventions.
+
+### 15.2 Examples
+
+| Operator | Sensitivity | Intention |
+| --- | :---: | --- |
+| map | `a` | Project each value. |
+| filter | `a` | Select by payload predicate. |
+| scan | `a` | Accumulate state from values. |
+| debounceTime | `T` | Select latest after silence. |
+| auditTime | `T` | Select latest at a data-activated interval boundary. |
+| sample | `T` | Select fresh latest on an external Control Source next. |
+| sampleTime | `T` | Select fresh latest on periodic ticks. |
+| delay | `T` | Postpone each occurrence. |
+| delayWhen | `a + T` | Select an independent release control for each value. |
+| switchMap | `a + T` | Project admitted values and supersede active inner execution. |
+| groupBy | `a + T?` | Group by key; optional duration governs group lifetime. |
+| take | `-` | Select by occurrence count. |
+| bufferCount | `-` | Batch by count/stride, not by payload content or clock. |
+| bufferTime | `T` | Batch by scheduled boundaries. |
+
+Sensitivity describes the represented operator policy and parameterization, not arbitrary code inside a user function. A selector may ignore its value argument; a Control Source may emit synchronously or without any clock. Time sensitivity therefore does not imply that the operator introduces scheduling. Merely carrying a payload or occurring in time does not establish sensitivity. Count, position and fixed protocol progression are not elapsed time.
+
+### 15.3 Sensitivity is independent of occurrence preservation
+
+| Sensitivity | Non-lossy on normal execution/drain | Potentially lossy |
+| --- | --- | --- |
+| `a` | map | filter |
+| `T` | delay | debounceTime |
+
+Occurrence preservation concerns whether every input occurrence is represented downstream; it is not information invertibility, one-to-one output cardinality, absence of duplication or immunity to errors and cancellation. Dynamic shifting with delayWhen is control-dependent: a selected control next releases its associated value, completion without next drops it, and a never-ending silent control can leave it pending. Batches, live chunks and higher-order execution require explicit preservation scope.
+
+### 15.4 Relation to the Reactive Semantic Matrix
+
+~~~text
+Topology - Sensitivity - Family - Parameter - Policy - Type - RSN
+
+RSN combined operator expression = Parameter + Policy + Type
+~~~
+
+Sensitivity is an independent semantic classification axis, not a new operator family or a replacement for the combined operator expression. The name Sensitivity Algebra refers to the compact combination of dimension markers; it does not claim a complete formal algebra of composition laws.
+
+- [RSM v0.2.0](https://github.com/hansschenker/rxjs-rsm/blob/e45f3b8256e9f5c1db34e236e4a11fb1203a6410/README.md#sensitivity--the-two-fundamental-dimensions) applies this notation to the full matrix inventory.
+- [Canonical RKU dimensions](https://github.com/hansschenker/rxjs-rag/blob/d3ff1de38bd66cc0b19d9e16312c4a060f2725f2/knowledge/dimensions.json) represent sensitivity.value and sensitivity.time independently (yes/no/conditional/not-classified).
+- [OP-14](https://github.com/hansschenker/rxjs-rag/blob/58a178444f974d7bf6c4a3f785484728bc9b7898/docs/OP-14.md) applies sensitivity and occurrence preservation to temporal gating and shifting; the RAG snapshot classifies these new fields for the ten OP-13/14 operators.
+- [RKU catalog](https://github.com/hansschenker/rxjs-rku/blob/3aa04d68b116076c4b595acd606e711d7112e6c2/cards/README.md) displays the scoped Temporal Behavior profiles.
+
+**Sensitivity tells us what governs the behavior. Policy tells us how the behavior operates.**
+
 ## Related projects
 
 - [rxjs-from-first-principles](https://github.com/hansschenker/rxjs-from-first-principles) — the Reactive Computation Model and its foundations.
@@ -873,6 +963,8 @@ References: [throttleTime API](https://rxjs.dev/api/operators/throttleTime), [Th
 - [rxjs-semantic-topology](https://github.com/hansschenker/rxjs-semantic-topology) — connected reactive semantic knowledge.
 - [rxjs-ops](https://github.com/hansschenker/rxjs-ops) — operator semantics.
 - [rxjs-rag](https://github.com/hansschenker/rxjs-rag) — reactive knowledge units and retrieval.
+- [rxjs-rsm](https://github.com/hansschenker/rxjs-rsm) — Reactive Semantic Matrix, application of the Sensitivity axis.
+- [rxjs-rku](https://github.com/hansschenker/rxjs-rku) — human-readable semantic cards.
 - [rxjs-construction-engine](https://github.com/hansschenker/rxjs-construction-engine) — constructing executable reactive workflows.
 
 RSN is a compact human-readable companion to these projects. It is not a replacement for their formal behavioral specifications, semantic knowledge or executable tests.
@@ -889,8 +981,9 @@ ChatGPT (OpenAI, GPT-6.2) — co-author and main contributor to the consolidatio
 T    *    x    ->    ()
 t    dt   d    @     Sch
 !|   |!   --   ---   [P]*
+a    T    a + T      -    ?
 ```
 
-Values, streams, composition, computation, time and policy.
+Values, streams, composition, computation, time, policy and sensitivity.
 
 **The domain can change. The RxJS machine stays the same.**
